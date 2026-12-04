@@ -522,6 +522,19 @@
     *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
     .reveal { opacity: 1; transform: none; }
   }
+  /* ---- Setup guide ---- */
+  .setup-slot:empty { display: none; }
+  .setup-card { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--orange-500); border-radius: 16px; padding: 1.2rem 1.4rem; margin: 0 0 1.6rem; box-shadow: 0 14px 30px -18px rgba(23,19,16,0.25); }
+  .setup-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+  .setup-count { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--orange-500); }
+  .setup-track { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.8rem 0 0.2rem; }
+  .setup-track span { font-size: 0.8rem; padding: 0.25rem 0.6rem; border-radius: 999px; background: #efe9db; color: var(--ink-600); }
+  .setup-track span.done { background: #dff3e4; color: #1f6b3a; }
+  .setup-track span.now { background: var(--navy-900); color: #fff; }
+  .setup-card h2 { font-size: 1.5rem; margin: 0.5rem 0 0.2rem; color: var(--navy-900); }
+  .setup-card p { margin: 0 0 0.9rem; color: var(--ink-600); }
+  .setup-card .btn { width: auto; }
+
   /* ---- Finish my semester ---- */
   .wrapup-banner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: linear-gradient(120deg, var(--navy-900), #0f4ab3); color: #fff; border-radius: 14px; padding: 1rem 1.2rem; margin-bottom: 1.6rem; box-shadow: 0 12px 26px -14px rgba(10,50,130,0.7); }
   .wrapup-banner[hidden] { display: none; }
@@ -717,6 +730,7 @@
   <main class="app-main">
     <h1 class="display"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h11a2 2 0 0 1 2 2v14l-7-3-7 3V6a2 2 0 0 1 2-2z"/></svg> My Courses</h1>
     <p class="subhead">Add your current courses, then set where and when you like to study.</p>
+    <div class="setup-slot"></div>
 
     <div class="wrapup-banner" id="wrapup-banner" hidden>
       <div><strong>Semester ending?</strong><span>Enter all your final grades at once and clear out your old schedule.</span></div>
@@ -808,6 +822,7 @@
   <main class="app-main">
     <h1 class="display"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg> My Profile</h1>
     <p class="subhead">A few quick answers so we can match you with the right study buddy.</p>
+    <div class="setup-slot"></div>
     <p id="profile-error" class="form-error" hidden></p>
     <form id="profile-form" class="profile-form" novalidate>
       <div class="row">
@@ -1063,6 +1078,7 @@
   <main class="app-main">
     <h1 class="display"><svg class="icon" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/><path d="m9 16 2 2 4-4"/></svg> Study Planner</h1>
     <p class="subhead">Add your class times and we will fit study time around them. Courses you are struggling in get the most time.</p>
+    <div class="setup-slot"></div>
     <p id="planner-error" class="form-error" hidden></p>
 
     <section class="block">
@@ -1247,6 +1263,7 @@
     if (name === 'settings') loadSettings();
     if (name === 'planner') loadPlanner();
     if (name === 'assistant') loadAssistant();
+    if (['profile', 'courses', 'planner'].includes(name)) renderSetup(name);
     if (APP_VIEWS.includes(name) && name !== 'buddies' && name !== 'sessions' && name !== 'messages') updateBuddyBadge();
   }
   document.querySelectorAll('[data-nav]').forEach(el => {
@@ -1728,6 +1745,7 @@
         help_text: document.getElementById('pf-help').value,
       });
       toast('Profile saved');
+      renderSetup('profile');
       const status = document.getElementById('profile-status');
       status.hidden = false;
       setTimeout(() => { status.hidden = true; }, 2500);
@@ -1738,6 +1756,83 @@
     } finally {
       submit.disabled = false;
     }
+  });
+
+
+  // ===================== Setup guide (the first steps after sign-up) =====================
+  const SETUP_STEPS = [
+    { title: 'Tell us about you', body: 'Your major, year and how you like to study. Classmates see this when they look for a buddy.', go: 'profile', cta: 'Go to My Profile' },
+    { title: 'Add your current courses', body: 'Buddies are matched by the classes you share, so add every class you are taking this term.', go: 'courses', cta: 'Add my courses' },
+    { title: 'Add your class times', body: 'We fit study time around your classes, and this helps match you with people who are free at the same time.', go: 'planner', cta: 'Add my class times' },
+  ];
+
+  async function setupProgress() {
+    const [{ profile }, { courses, completed }, { blocks }] = await Promise.all([
+      api.getProfile().catch(() => ({ profile: null })),
+      api.getCourses(),
+      api.getPlanner().catch(() => ({ blocks: [] })),
+    ]);
+    return [!!profile, courses.length + completed.length > 0, blocks.length > 0];
+  }
+
+  function setupDismissed(key, storage) {
+    try { return storage.getItem(key) === '1'; } catch (e) { return false; }
+  }
+
+  // Shows the next step on the page the student is on, until setup is finished or dismissed.
+  async function renderSetup(viewName) {
+    document.querySelectorAll('.setup-slot').forEach(s => { s.innerHTML = ''; });
+    const slot = document.querySelector(`#view-${viewName} .setup-slot`);
+    if (!slot || setupDismissed('setupSkipped', sessionStorage) || setupDismissed('setupComplete', localStorage)) return;
+
+    let done;
+    try { done = await setupProgress(); } catch (err) { return; }
+    const next = done.indexOf(false);
+
+    if (next === -1) {
+      slot.innerHTML = `
+        <div class="setup-card">
+          <div class="setup-head">
+            <span class="setup-count">All set</span>
+            <button type="button" class="link-btn setup-skip" data-dismiss="complete">Dismiss</button>
+          </div>
+          <h2>You're ready to find a buddy</h2>
+          <p>Your profile, courses and class times are in. Students in your classes can now find you.</p>
+          <button type="button" class="btn setup-next" data-go="matches">Find a buddy</button>
+        </div>`;
+      return;
+    }
+
+    const step = SETUP_STEPS[next];
+    const track = SETUP_STEPS.map((s, i) => {
+      const cls = done[i] ? 'done' : (i === next ? 'now' : '');
+      return `<span class="${cls}">${done[i] ? '✓ ' : ''}${escapeHtml(s.title)}</span>`;
+    }).join('');
+    // On the page where the step is done, the text is enough; elsewhere, a button takes the student there.
+    const action = step.go === viewName ? '' : `<button type="button" class="btn setup-next" data-go="${step.go}">${escapeHtml(step.cta)}</button>`;
+    slot.innerHTML = `
+      <div class="setup-card">
+        <div class="setup-head">
+          <span class="setup-count">Step ${next + 1} of ${SETUP_STEPS.length}</span>
+          <button type="button" class="link-btn setup-skip" data-dismiss="skip">Skip for now</button>
+        </div>
+        <div class="setup-track">${track}</div>
+        <h2>${escapeHtml(step.title)}</h2>
+        <p>${escapeHtml(step.body)}</p>
+        ${action}
+      </div>`;
+  }
+
+  document.addEventListener('click', (event) => {
+    const next = event.target.closest('.setup-next');
+    if (next) { showView(next.dataset.go); return; }
+    const skip = event.target.closest('.setup-skip');
+    if (!skip) return;
+    try {
+      if (skip.dataset.dismiss === 'complete') localStorage.setItem('setupComplete', '1');
+      else sessionStorage.setItem('setupSkipped', '1');
+    } catch (e) { /* storage blocked: the card just shows again next time */ }
+    document.querySelectorAll('.setup-slot').forEach(s => { s.innerHTML = ''; });
   });
 
 
