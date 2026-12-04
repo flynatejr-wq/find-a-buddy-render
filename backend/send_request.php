@@ -4,6 +4,7 @@ header('Content-Type: application/json');
 require_once __DIR__ . '/check_session.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/lib/courses.php';
+require_once __DIR__ . '/lib/safety.php';
 
 function fail(int $code, string $message): void
 {
@@ -29,8 +30,9 @@ if (!$stmt->fetchColumn()) {
 }
 
 // Only classmates, or a student who passed a course you are failing (or the reverse), can be
-// sent a request. This also keeps strangers from being spammed.
-$courseId = connection_course_id($pdo, $userId, $receiverId);
+// sent a request. This also keeps strangers from being spammed. A block gives the same answer,
+// so a blocked student cannot tell they were blocked.
+$courseId = is_blocked_either($pdo, $userId, $receiverId) ? null : connection_course_id($pdo, $userId, $receiverId);
 if ($courseId === null) {
     fail(403, 'You can only send requests to students who share a course with you or can help with one.');
 }

@@ -4,6 +4,7 @@ require_once __DIR__ . '/availability.php';
 require_once __DIR__ . '/matching.php';
 require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/grades.php';
+require_once __DIR__ . '/safety.php';
 
 /** "?,?,?" for an IN (...) list. */
 function match_placeholders(array $values): string
@@ -162,6 +163,10 @@ function compute_matches(PDO $pdo, int $userId): array
             'request_sent_by_me' => $requestStatus[$uid]['sent_by_me'] ?? null,
         ];
     }
+
+    // Students who have blocked me, or whom I blocked, are never suggested.
+    $blocked = blocked_user_ids($pdo, $userId);
+    $matches = array_values(array_filter($matches, fn($m) => !in_array($m['user_id'], $blocked, true)));
 
     usort($matches, fn($a, $b) => $b['score'] <=> $a['score'] ?: strcmp($a['first_name'], $b['first_name']));
 

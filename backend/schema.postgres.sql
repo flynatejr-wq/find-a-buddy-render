@@ -121,6 +121,27 @@ CREATE TABLE IF NOT EXISTS planner_settings (
   day_end SMALLINT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS user_blocks (
+  blocker_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (blocker_id, blocked_id)
+);
+
+CREATE TABLE IF NOT EXISTS user_reports (
+  id SERIAL PRIMARY KEY,
+  reporter_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reported_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason VARCHAR(500) NOT NULL,
+  status VARCHAR(10) NOT NULL DEFAULT 'open',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS login_failures (
+  email VARCHAR(255) NOT NULL,
+  failed_at BIGINT NOT NULL
+);
+
 -- Lock the tables down. Supabase (and similar hosts) expose the public schema through a web API for
 -- the roles "anon" and "authenticated". This app talks to the database directly as the table owner,
 -- which is not affected, so no API access is wanted at all: switch on row level security with no
@@ -138,6 +159,9 @@ ALTER TABLE course_progress ENABLE ROW LEVEL SECURITY;
 ALTER TABLE course_grades ENABLE ROW LEVEL SECURITY;
 ALTER TABLE schedule_blocks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE planner_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_blocks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_reports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE login_failures ENABLE ROW LEVEL SECURITY;
 
 DO $$
 DECLARE r text;

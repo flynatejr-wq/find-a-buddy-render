@@ -522,6 +522,18 @@
     *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
     .reveal { opacity: 1; transform: none; }
   }
+  /* ---- Report or block ---- */
+  .safety-open { font-size: 0.85rem; color: var(--ink-600); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0.2rem; cursor: pointer; }
+  .safety-open:hover { color: var(--navy-900); }
+  .safety-dialog { border: 0; border-radius: 16px; padding: 1.4rem 1.5rem; width: min(480px, 92vw); background: var(--card); color: var(--ink-900, #171310); box-shadow: 0 30px 60px -20px rgba(10,20,60,0.5); }
+  .safety-dialog::backdrop { background: rgba(10,20,40,0.45); }
+  .safety-dialog h2 { font-size: 1.5rem; margin: 0 0 0.4rem; color: var(--navy-900); }
+  .safety-dialog textarea { width: 100%; box-sizing: border-box; margin: 0.4rem 0 0.6rem; padding: 0.7rem; border: 1px solid #d8cfbd; border-radius: 10px; font: inherit; resize: vertical; }
+  .safety-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: flex-end; align-items: center; margin-top: 0.8rem; }
+  .safety-actions .btn { width: auto; }
+  .safety-actions .btn-quiet { width: auto; background: #fff; color: var(--navy-900); border: 1px solid #c9d3e6; }
+  #blocked-list .course-row { align-items: center; }
+
   /* ---- Setup guide ---- */
   .setup-slot:empty { display: none; }
   .setup-card { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--orange-500); border-radius: 16px; padding: 1.2rem 1.4rem; margin: 0 0 1.6rem; box-shadow: 0 14px 30px -18px rgba(23,19,16,0.25); }
@@ -943,6 +955,7 @@
   <main class="app-main">
     <button class="back-link" type="button" data-nav="buddies">&larr; My Buddies</button>
     <h1 class="display" id="chat-title">Chat</h1>
+    <button class="safety-open" type="button" id="chat-safety" hidden>Report or block</button>
     <p id="chat-error" class="form-error" hidden></p>
     <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
     <form id="chat-form" class="chat-form">
@@ -1008,6 +1021,12 @@
   <main class="app-main">
     <h1 class="display"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg> Settings</h1>
     <p class="subhead">Manage your account.</p>
+
+    <section class="panel-card" style="margin-bottom:1.2rem;">
+      <h2>Blocked students</h2>
+      <p class="block-note">Blocked students can't see you, send you requests, or message you. Unblocking does not restore buddies: send a new request if you want to be buddies again.</p>
+      <ul id="blocked-list" style="list-style:none; margin:0; padding:0;"></ul>
+    </section>
 
     <form id="account-form" class="panel-card profile-form" novalidate>
       <h2>Account</h2>
@@ -1122,6 +1141,20 @@
   </main>
 </section>
 
+<dialog id="safety-dialog" class="safety-dialog" aria-labelledby="safety-title">
+  <h2 id="safety-title">Report or block</h2>
+  <p class="block-note">Reports are read by a person. Blocking hides you from each other right away, and ends any buddy request or study session between you.</p>
+  <label for="safety-reason">What happened? Required for a report, optional for blocking.</label>
+  <textarea id="safety-reason" maxlength="500" rows="4" placeholder="Tell us what happened"></textarea>
+  <p id="safety-error" class="form-error" role="alert" hidden></p>
+  <div class="safety-actions">
+    <button type="button" class="link-btn" id="safety-cancel">Cancel</button>
+    <button type="button" class="btn btn-quiet" id="safety-block">Block only</button>
+    <button type="button" class="btn btn-quiet" id="safety-report">Report</button>
+    <button type="button" class="btn" id="safety-report-block">Report and block</button>
+  </div>
+</dialog>
+
 <div id="toasts" aria-live="polite" aria-atomic="false"></div>
 
 <script>
@@ -1172,6 +1205,9 @@
     savePlannerPrefs: (payload) => apiRequest('save_planner_prefs.php', { method: 'POST', body: JSON.stringify(payload) }),
     setProgress: (courseId, status) => apiRequest('set_progress.php', { method: 'POST', body: JSON.stringify({ course_id: courseId, status }) }),
     setHelpAvailability: (courseId, available) => apiRequest('set_help_availability.php', { method: 'POST', body: JSON.stringify({ course_id: courseId, available }) }),
+    blockUser: (userId, action) => apiRequest('block_user.php', { method: 'POST', body: JSON.stringify({ user_id: userId, action }) }),
+    reportUser: (payload) => apiRequest('report_user.php', { method: 'POST', body: JSON.stringify(payload) }),
+    getBlocked: () => apiRequest('get_blocked.php'),
     finishSemester: (payload) => apiRequest('finish_semester.php', { method: 'POST', body: JSON.stringify(payload) }),
     saveGrade: (payload) => apiRequest('save_grade.php', { method: 'POST', body: JSON.stringify(payload) }),
     updateAccount: (payload) => apiRequest('update_account.php', { method: 'POST', body: JSON.stringify(payload) }),
@@ -1759,6 +1795,82 @@
   });
 
 
+  // ===================== Report or block =====================
+  const safetyDialog = document.getElementById('safety-dialog');
+  const safetyReason = document.getElementById('safety-reason');
+  const safetyError = document.getElementById('safety-error');
+  let safetyTarget = null;
+
+  function openSafety(userId, name) {
+    safetyTarget = { id: Number(userId), name };
+    document.getElementById('safety-title').textContent = `Report or block ${name}`;
+    safetyReason.value = '';
+    safetyError.hidden = true;
+    safetyDialog.showModal();
+  }
+
+  async function submitSafety(kind) {
+    safetyError.hidden = true;
+    const reason = safetyReason.value.trim();
+    if (kind !== 'block' && reason.length < 10) {
+      safetyError.textContent = 'Tell us what happened in at least 10 characters.';
+      safetyError.hidden = false;
+      return;
+    }
+    try {
+      if (kind === 'block') {
+        await api.blockUser(safetyTarget.id, 'block');
+      } else {
+        await api.reportUser({ user_id: safetyTarget.id, reason, block: kind === 'report-block' });
+      }
+    } catch (err) {
+      safetyError.textContent = err.message;
+      safetyError.hidden = false;
+      return;
+    }
+    safetyDialog.close();
+    toast({ block: `${safetyTarget.name} is blocked.`, report: 'Report sent. A person will review it.', 'report-block': `Report sent and ${safetyTarget.name} is blocked.` }[kind]);
+    // Leave a chat with someone you just blocked; otherwise refresh the page you are on.
+    const current = document.querySelector('.view.active').id.replace('view-', '');
+    showView(current === 'chat' && kind !== 'report' ? 'buddies' : current);
+  }
+
+  document.addEventListener('click', (event) => {
+    const open = event.target.closest('.safety-open');
+    if (open) openSafety(open.dataset.safetyId, open.dataset.safetyName);
+  });
+  document.getElementById('safety-cancel').addEventListener('click', () => safetyDialog.close());
+  document.getElementById('safety-block').addEventListener('click', () => submitSafety('block'));
+  document.getElementById('safety-report').addEventListener('click', () => submitSafety('report'));
+  document.getElementById('safety-report-block').addEventListener('click', () => submitSafety('report-block'));
+
+  async function loadBlocked() {
+    const list = document.getElementById('blocked-list');
+    try {
+      const { blocked } = await api.getBlocked();
+      list.innerHTML = blocked.map(b => `
+        <li class="course-row">
+          <div class="course-main"><strong>${escapeHtml(b.first_name)}</strong></div>
+          <button class="link-btn" type="button" data-unblock="${escapeHtml(String(b.user_id))}">Unblock</button>
+        </li>`).join('') || '<li class="empty-note">You have not blocked anyone.</li>';
+    } catch (err) {
+      list.innerHTML = `<li class="form-error">${escapeHtml(err.message)}</li>`;
+    }
+  }
+
+  document.getElementById('blocked-list').addEventListener('click', async (event) => {
+    const btn = event.target.closest('[data-unblock]');
+    if (!btn) return;
+    try {
+      await api.blockUser(Number(btn.dataset.unblock), 'unblock');
+      toast('Unblocked');
+    } catch (err) {
+      toast(err.message);
+    }
+    loadBlocked();
+  });
+
+
   // ===================== Setup guide (the first steps after sign-up) =====================
   const SETUP_STEPS = [
     { title: 'Tell us about you', body: 'Your major, year and how you like to study. Classmates see this when they look for a buddy.', go: 'profile', cta: 'Go to My Profile' },
@@ -1878,6 +1990,7 @@
               <div class="match-tags">${helps}${assists}${courses}${slots}</div>
             </div>
             <button class="btn" ${incoming ? 'data-respond="1"' : `data-request="${m.user_id}"`} ${available ? '' : 'disabled'}>${requestButtonLabel(m)}</button>
+            <button class="safety-open" type="button" data-safety-id="${m.user_id}" data-safety-name="${escapeHtml(m.first_name)}">Report or block</button>
           </div>`;
       }).join('');
     } catch (err) {
@@ -2031,6 +2144,10 @@
     chatWith = { id: userId, name };
     chatLastKey = '';
     document.getElementById('chat-title').textContent = name;
+    const chatSafety = document.getElementById('chat-safety');
+    chatSafety.dataset.safetyId = userId;
+    chatSafety.dataset.safetyName = name;
+    chatSafety.hidden = false;
     chatMessagesEl.innerHTML = '';
     chatInput.value = '';
     showView('chat');
@@ -2119,6 +2236,7 @@
 
   async function loadSettings() {
     ['account-error', 'account-ok', 'password-error', 'password-ok', 'delete-error'].forEach(id => { document.getElementById(id).hidden = true; });
+    loadBlocked();
     try {
       const { user } = await api.getUserInfo();
       document.getElementById('acct-first').value = user.first_name;

@@ -9,6 +9,7 @@ require_once __DIR__ . '/session_bootstrap.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/lib/profile.php';
 require_once __DIR__ . '/lib/reset.php';
+require_once __DIR__ . '/lib/safety.php';
 
 session_start();
 
@@ -146,6 +147,25 @@ $requests = $pdo->query('
     LEFT JOIN courses c ON c.id = r.course_id
     ORDER BY r.id
 ')->fetchAll();
+
+// Reports people have filed about each other. Shows emails so the owner can follow up.
+ensure_safety_tables($pdo);
+$reports = array_map(fn($r) => [
+    'id' => $r['id'],
+    'reporter' => $r['reporter_first'] . ' (' . $r['reporter_email'] . ')',
+    'reported' => $r['reported_first'] . ' (' . $r['reported_email'] . ')',
+    'reason' => $r['reason'],
+    'status' => $r['status'],
+    'created_at' => $r['created_at'],
+], $pdo->query("
+    SELECT r.id, r.reason, r.status, r.created_at,
+           a.first_name AS reporter_first, a.email AS reporter_email,
+           b.first_name AS reported_first, b.email AS reported_email
+    FROM user_reports r
+    JOIN users a ON a.id = r.reporter_id
+    JOIN users b ON b.id = r.reported_id
+    ORDER BY (r.status = 'open') DESC, r.id DESC
+")->fetchAll());
 
 $weekAgo = time() - 7 * 86400;
 $newThisWeek = count(array_filter($users, fn($u) => strtotime((string) $u['created_at']) >= $weekAgo));
@@ -308,6 +328,11 @@ unset($rq);
   render_table('requests', 'Buddy requests', [
       'id' => 'id', 'from' => 'From', 'to' => 'To', 'course_code' => 'Course', 'status' => 'Status', 'created_at' => 'Sent',
   ], $requests, 'No buddy requests yet.');
+
+  render_table('reports', 'Reports (open first)', [
+      'id' => 'id', 'reporter' => 'Reported by', 'reported' => 'Reported student', 'reason' => 'What happened',
+      'status' => 'Status', 'created_at' => 'Sent',
+  ], $reports, 'No reports yet.');
   ?>
 </main>
 <script>
