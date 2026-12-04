@@ -10,6 +10,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/lib/profile.php';
 require_once __DIR__ . '/lib/reset.php';
 require_once __DIR__ . '/lib/safety.php';
+require_once __DIR__ . '/lib/semester.php';
 
 session_start();
 
@@ -110,6 +111,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'reset
         }
     }
 }
+
+// The current semester. Changing it deletes nothing: courses from other terms just stop counting
+// for matches, the planner and Rowdy until the student finishes that semester or adds them again.
+$termSaved = null;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'set_term') {
+    $term = clean_term($_POST['term'] ?? '');
+    if (hash_equals($_SESSION['csrf'], (string) ($_POST['csrf'] ?? '')) && $term !== null) {
+        set_current_term($pdo, $term);
+        $termSaved = $term;
+    }
+}
+$currentTerm = current_term($pdo);
 
 $users = $pdo->query('
     SELECT u.id, u.email, u.first_name, u.last_name, u.created_at,
@@ -297,6 +310,18 @@ unset($rq);
   ], $users, 'No users yet.');
 
   ?>
+  <section class="block" id="term">
+    <div class="block-head"><h2>Current semester</h2></div>
+    <p>Currently <strong><?= e($currentTerm) ?></strong>.<?php if ($termSaved): ?> Saved as <strong><?= e($termSaved) ?></strong>.<?php endif; ?>
+      Courses from other terms stop counting for matches, the planner and Rowdy. Nothing is deleted.</p>
+    <form method="post" class="reset-form">
+      <input type="hidden" name="action" value="set_term">
+      <input type="hidden" name="csrf" value="<?= e($_SESSION['csrf']) ?>">
+      <input type="text" name="term" placeholder="e.g. Spring 2027" pattern="(Spring|Summer|Fall) 20[0-9]{2}" required aria-label="Term">
+      <button type="submit">Set term</button>
+    </form>
+  </section>
+
   <section class="block" id="reset">
     <div class="block-head"><h2>Create a password reset link</h2></div>
     <form method="post" class="reset-form">

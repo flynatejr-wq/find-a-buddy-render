@@ -534,6 +534,9 @@
   .safety-actions .btn-quiet { width: auto; background: #fff; color: var(--navy-900); border: 1px solid #c9d3e6; }
   #blocked-list .course-row { align-items: center; }
 
+  /* ---- Semesters ---- */
+  .term-tag { display: inline-block; margin-left: 0.4rem; font-size: 0.75rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: #efe9db; color: var(--ink-600); }
+
   /* ---- Setup guide ---- */
   .setup-slot:empty { display: none; }
   .setup-card { background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--orange-500); border-radius: 16px; padding: 1.2rem 1.4rem; margin: 0 0 1.6rem; box-shadow: 0 14px 30px -18px rgba(23,19,16,0.25); }
@@ -743,6 +746,8 @@
     <h1 class="display"><svg class="icon" viewBox="0 0 24 24"><path d="M4 4h11a2 2 0 0 1 2 2v14l-7-3-7 3V6a2 2 0 0 1 2-2z"/></svg> My Courses</h1>
     <p class="subhead">Add your current courses, then set where and when you like to study.</p>
     <div class="setup-slot"></div>
+
+    <div class="setup-card" id="old-term-note" hidden></div>
 
     <div class="wrapup-banner" id="wrapup-banner" hidden>
       <div><strong>Semester ending?</strong><span>Enter all your final grades at once and clear out your old schedule.</span></div>
@@ -1456,12 +1461,21 @@
   const completedListEl = document.getElementById('completed-list');
 
   async function loadCourses() {
-    const { courses, completed } = await api.getCourses();
+    const { courses, completed, current_term } = await api.getCourses();
     document.getElementById('wrapup-banner').hidden = !courses.length;
+    // Courses from an older semester: they don't count until the student finishes or re-adds them.
+    const oldCourses = courses.filter(c => c.term && c.term !== current_term);
+    const note = document.getElementById('old-term-note');
+    note.hidden = !oldCourses.length;
+    note.innerHTML = oldCourses.length ? `
+      <div class="setup-head"><span class="setup-count">Last term</span></div>
+      <h2>${oldCourses.length} course${oldCourses.length > 1 ? 's' : ''} from ${escapeHtml([...new Set(oldCourses.map(c => c.term))].join(', '))}</h2>
+      <p>They don't count for matches, your planner or Rowdy. Finish that semester to grade them, or add them again for ${escapeHtml(current_term)}.</p>
+      <button type="button" class="btn setup-next" data-go="wrapup">Finish my semester</button>` : '';
     courseListEl.innerHTML = courses.map(c => `
       <li class="course-row">
         <div class="course-main">
-          <div><span class="course-code">${escapeHtml(c.course_code)}</span>${c.section ? ' — ' + escapeHtml(c.section) : ''} <span class="course-name">${escapeHtml(c.course_name) || ''}</span></div>
+          <div><span class="course-code">${escapeHtml(c.course_code)}</span>${c.section ? ' — ' + escapeHtml(c.section) : ''} <span class="course-name">${escapeHtml(c.course_name) || ''}</span>${c.term && c.term !== current_term ? ` <span class="term-tag">${escapeHtml(c.term)}</span>` : ''}</div>
           <div class="progress-pick" role="group" aria-label="How are you doing in ${escapeHtml(c.course_code)}?">
             <button type="button" class="pill-btn${c.progress === 'passing' ? ' on-pass' : ''}" data-progress="passing" data-course="${escapeHtml(String(c.id))}" aria-pressed="${c.progress === 'passing'}">Passing</button>
             <button type="button" class="pill-btn${c.progress === 'failing' ? ' on-fail' : ''}" data-progress="failing" data-course="${escapeHtml(String(c.id))}" aria-pressed="${c.progress === 'failing'}">Failing, I would like help</button>

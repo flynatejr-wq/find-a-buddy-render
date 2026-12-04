@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/grades.php';
 require_once __DIR__ . '/planner.php';
+require_once __DIR__ . '/semester.php';
 
 /**
  * The planner screen's data for one student: their study goal, current courses, saved class
@@ -22,15 +23,17 @@ function compute_planner_data(PDO $pdo, int $userId): array
     $dayEnd = $saved ? (int) $saved['day_end'] : PLAN_DEFAULT_END;
 
     // Courses I am taking now, and how I am doing in each.
+    // Only this semester's courses are planned. Class times for older courses are left out too.
+    $term = current_term($pdo);
     $stmt = $pdo->prepare('
         SELECT c.id, c.course_code, c.course_name, p.status AS progress
         FROM user_courses uc
         JOIN courses c ON c.id = uc.course_id
         LEFT JOIN course_progress p ON p.user_id = uc.user_id AND p.course_id = uc.course_id
-        WHERE uc.user_id = ?
+        WHERE uc.user_id = ? AND uc.term = ?
         ORDER BY c.course_code
     ');
-    $stmt->execute([$userId]);
+    $stmt->execute([$userId, $term]);
     $courses = $stmt->fetchAll();
 
     // My class times and other commitments.
@@ -39,9 +42,10 @@ function compute_planner_data(PDO $pdo, int $userId): array
         FROM schedule_blocks b
         LEFT JOIN courses c ON c.id = b.course_id
         WHERE b.user_id = ?
+          AND (b.course_id IS NULL OR b.course_id IN (SELECT course_id FROM user_courses WHERE user_id = ? AND term = ?))
         ORDER BY b.day, b.start_min
     ');
-    $stmt->execute([$userId]);
+    $stmt->execute([$userId, $userId, $term]);
     $rows = $stmt->fetchAll();
 
     $busyByDay = [];

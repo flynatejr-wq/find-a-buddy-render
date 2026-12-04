@@ -2,6 +2,7 @@
 
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/grades.php';
+require_once __DIR__ . '/semester.php';
 
 /** "csci   2231k" becomes "CSCI 2231K", so the same course typed differently is found as one. */
 function normalize_course_code(string $code): string
@@ -32,13 +33,14 @@ function find_or_create_course(PDO $pdo, string $code, string $section, string $
  */
 function connection_course_id(PDO $pdo, int $a, int $b): ?int
 {
+    $term = current_term($pdo);
     $stmt = $pdo->prepare('
         SELECT x.course_id FROM user_courses x
-        JOIN user_courses y ON y.course_id = x.course_id
-        WHERE x.user_id = ? AND y.user_id = ?
+        JOIN user_courses y ON y.course_id = x.course_id AND y.term = x.term
+        WHERE x.user_id = ? AND y.user_id = ? AND x.term = ?
         ORDER BY x.course_id LIMIT 1
     ');
-    $stmt->execute([$a, $b]);
+    $stmt->execute([$a, $b, $term]);
     if ($id = $stmt->fetchColumn()) {
         return (int) $id;
     }
@@ -49,11 +51,11 @@ function connection_course_id(PDO $pdo, int $a, int $b): ?int
         SELECT p.course_id FROM course_progress p
         JOIN user_courses uc ON uc.user_id = p.user_id AND uc.course_id = p.course_id
         JOIN course_grades g ON g.course_id = p.course_id AND g.user_id = ?
-        WHERE p.user_id = ? AND p.status = 'failing' AND g.grade IN ($passed) AND g.available_to_help = 1
+        WHERE p.user_id = ? AND p.status = 'failing' AND g.grade IN ($passed) AND g.available_to_help = 1 AND uc.term = ?
         ORDER BY p.course_id LIMIT 1
     ");
     foreach ([[$b, $a], [$a, $b]] as [$helper, $learner]) {
-        $stmt->execute([$helper, $learner]);
+        $stmt->execute([$helper, $learner, $term]);
         if ($id = $stmt->fetchColumn()) {
             return (int) $id;
         }

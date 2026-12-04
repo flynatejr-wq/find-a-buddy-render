@@ -5,6 +5,7 @@ require_once __DIR__ . '/matching.php';
 require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/grades.php';
 require_once __DIR__ . '/safety.php';
+require_once __DIR__ . '/semester.php';
 
 /** "?,?,?" for an IN (...) list. */
 function match_placeholders(array $values): string
@@ -29,17 +30,19 @@ function compute_matches(PDO $pdo, int $userId): array
     $passedList = "'" . implode("','", PASSING_GRADES) . "'";
 
     // My current courses.
-    $stmt = $pdo->prepare('SELECT course_id FROM user_courses WHERE user_id = ?');
-    $stmt->execute([$userId]);
+    // Only this semester's courses count for matching.
+    $term = current_term($pdo);
+    $stmt = $pdo->prepare('SELECT course_id FROM user_courses WHERE user_id = ? AND term = ?');
+    $stmt->execute([$userId, $term]);
     $myCourseIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 
     // Current courses I am failing.
     $stmt = $pdo->prepare("
         SELECT p.course_id FROM course_progress p
         JOIN user_courses uc ON uc.user_id = p.user_id AND uc.course_id = p.course_id
-        WHERE p.user_id = ? AND p.status = 'failing'
+        WHERE p.user_id = ? AND p.status = 'failing' AND uc.term = ?
     ");
-    $stmt->execute([$userId]);
+    $stmt->execute([$userId, $term]);
     $myFailingIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 
     // Courses I passed (C or better) and said I am open to helping with.
@@ -58,10 +61,10 @@ function compute_matches(PDO $pdo, int $userId): array
             SELECT uc.user_id, c.id AS course_id, c.course_code
             FROM user_courses uc
             JOIN courses c ON c.id = uc.course_id
-            WHERE uc.course_id IN (' . match_placeholders($myCourseIds) . ') AND uc.user_id <> ?
+            WHERE uc.course_id IN (' . match_placeholders($myCourseIds) . ') AND uc.user_id <> ? AND uc.term = ?
             ORDER BY c.course_code
         ');
-        $stmt->execute(array_merge($myCourseIds, [$userId]));
+        $stmt->execute(array_merge($myCourseIds, [$userId, $term]));
         foreach ($stmt->fetchAll() as $row) {
             $sharedByUser[(int) $row['user_id']][] = ['id' => (int) $row['course_id'], 'course_code' => $row['course_code']];
         }
@@ -86,9 +89,9 @@ function compute_matches(PDO $pdo, int $userId): array
         $stmt = $pdo->prepare('
             SELECT p.user_id, p.course_id FROM course_progress p
             JOIN user_courses uc ON uc.user_id = p.user_id AND uc.course_id = p.course_id
-            WHERE p.status = \'failing\' AND p.course_id IN (' . match_placeholders($myHelpIds) . ') AND p.user_id <> ?
+            WHERE p.status = \'failing\' AND p.course_id IN (' . match_placeholders($myHelpIds) . ') AND p.user_id <> ? AND uc.term = ?
         ');
-        $stmt->execute(array_merge($myHelpIds, [$userId]));
+        $stmt->execute(array_merge($myHelpIds, [$userId, $term]));
         foreach ($stmt->fetchAll() as $row) {
             $iHelpByUser[(int) $row['user_id']][] = (int) $row['course_id'];
         }

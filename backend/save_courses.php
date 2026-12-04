@@ -5,6 +5,7 @@ require_once __DIR__ . '/check_session.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/lib/availability.php';
 require_once __DIR__ . '/lib/courses.php';
+require_once __DIR__ . '/lib/semester.php';
 
 $userId = require_login();
 $input = json_decode(file_get_contents('php://input'), true) ?? [];
@@ -31,11 +32,7 @@ if (isset($input['courses']) && is_array($input['courses'])) {
 
         $courseId = find_or_create_course($pdo, $code, $section, $name);
 
-        $insertUserCourse = db_is_postgres()
-            ? 'INSERT INTO user_courses (user_id, course_id) VALUES (?, ?) ON CONFLICT (user_id, course_id) DO NOTHING'
-            : 'INSERT IGNORE INTO user_courses (user_id, course_id) VALUES (?, ?)';
-        $stmt = $pdo->prepare($insertUserCourse);
-        $stmt->execute([$userId, $courseId]);
+        enroll_in_current_term($pdo, $userId, $courseId);
     }
 }
 

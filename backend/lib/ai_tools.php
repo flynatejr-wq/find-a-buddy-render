@@ -7,6 +7,7 @@ require_once __DIR__ . '/ai.php';
 require_once __DIR__ . '/availability.php';
 require_once __DIR__ . '/courses.php';
 require_once __DIR__ . '/grades.php';
+require_once __DIR__ . '/semester.php';
 require_once __DIR__ . '/planner.php';
 require_once __DIR__ . '/planner_data.php';
 require_once __DIR__ . '/match_data.php';
@@ -81,8 +82,8 @@ function ai_tool_add_courses(PDO $pdo, int $userId, array $input, array &$effect
         throw new AiToolError('Give a list of 1 to 10 courses.');
     }
 
-    $stmt = $pdo->prepare('SELECT c.id, c.course_code FROM user_courses uc JOIN courses c ON c.id = uc.course_id WHERE uc.user_id = ?');
-    $stmt->execute([$userId]);
+    $stmt = $pdo->prepare('SELECT c.id, c.course_code FROM user_courses uc JOIN courses c ON c.id = uc.course_id WHERE uc.user_id = ? AND uc.term = ?');
+    $stmt->execute([$userId, current_term($pdo)]);
     $mine = [];
     foreach ($stmt->fetchAll() as $row) {
         $mine[(int) $row['id']] = normalize_course_code($row['course_code']);
@@ -115,9 +116,7 @@ function ai_tool_add_courses(PDO $pdo, int $userId, array $input, array &$effect
         }
         $courseId = (int) $courseId;
 
-        $pdo->prepare(db_is_postgres()
-            ? 'INSERT INTO user_courses (user_id, course_id) VALUES (?, ?) ON CONFLICT (user_id, course_id) DO NOTHING'
-            : 'INSERT IGNORE INTO user_courses (user_id, course_id) VALUES (?, ?)')->execute([$userId, $courseId]);
+        enroll_in_current_term($pdo, $userId, $courseId);
         $mine[$courseId] = $code;
         $added[] = $code;
     }
@@ -137,8 +136,8 @@ function ai_tool_save_class_schedule(PDO $pdo, int $userId, array $input, array 
     $replace = ($input['replace_existing'] ?? false) === true;
 
     ensure_planner_tables($pdo);
-    $stmt = $pdo->prepare('SELECT c.id, c.course_code FROM user_courses uc JOIN courses c ON c.id = uc.course_id WHERE uc.user_id = ?');
-    $stmt->execute([$userId]);
+    $stmt = $pdo->prepare('SELECT c.id, c.course_code FROM user_courses uc JOIN courses c ON c.id = uc.course_id WHERE uc.user_id = ? AND uc.term = ?');
+    $stmt->execute([$userId, current_term($pdo)]);
     $byCode = [];
     foreach ($stmt->fetchAll() as $row) {
         $byCode[normalize_course_code($row['course_code'])] = (int) $row['id'];
