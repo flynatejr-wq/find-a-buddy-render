@@ -8,6 +8,17 @@ require_once __DIR__ . '/safety.php';
 require_once __DIR__ . '/semester.php';
 require_once __DIR__ . '/courses.php';
 
+/** The normalized course codes for a list of course ids (sections ignored). */
+function course_codes_for(PDO $pdo, array $courseIds): array
+{
+    if (!$courseIds) {
+        return [];
+    }
+    $stmt = $pdo->prepare('SELECT DISTINCT UPPER(TRIM(course_code)) FROM courses WHERE id IN (' . match_placeholders($courseIds) . ')');
+    $stmt->execute($courseIds);
+    return array_values(array_unique(array_map(fn($code) => normalize_course_code((string) $code), $stmt->fetchAll(PDO::FETCH_COLUMN))));
+}
+
 /** "?,?,?" for an IN (...) list. */
 function match_placeholders(array $values): string
 {
@@ -91,28 +102,34 @@ function compute_matches(PDO $pdo, int $userId): array
         }
     }
 
+    // Course codes, so the same class counts whatever the section.
+    $myFailingCodes = course_codes_for($pdo, $myFailingIds);
+    $myHelpCodes = course_codes_for($pdo, $myHelpIds);
+
     // 2. People who passed a course I am failing and are open to helping.
     $helpMeByUser = [];
-    if ($myFailingIds) {
-        $stmt = $pdo->prepare('
-            SELECT user_id, course_id FROM course_grades
-            WHERE course_id IN (' . match_placeholders($myFailingIds) . ") AND grade IN ($passedList) AND available_to_help = 1 AND user_id <> ?
-        ");
-        $stmt->execute(array_merge($myFailingIds, [$userId]));
+    if ($myFailingCodes) {
+        $stmt = $pdo->prepare(
+            'SELECT g.user_id, g.course_id FROM course_grades g
+             JOIN courses c ON c.id = g.course_id
+             WHERE UPPER(TRIM(c.course_code)) IN (' . match_placeholders($myFailingCodes) . ") AND g.grade IN ($passedList) AND g.available_to_help = 1 AND g.user_id <> ?"
+        );
+        $stmt->execute(array_merge($myFailingCodes, [$userId]));
         foreach ($stmt->fetchAll() as $row) {
             $helpMeByUser[(int) $row['user_id']][] = (int) $row['course_id'];
         }
     }
 
     // 2b. Classmates who are passing a course we share and are willing to help, for everyone in it.
-    if ($myCourseIds) {
-        $stmt = $pdo->prepare('
-            SELECT p.user_id, p.course_id FROM course_progress p
-            JOIN user_courses uc ON uc.user_id = p.user_id AND uc.course_id = p.course_id
-            WHERE p.status = \'passing\' AND p.willing_to_help = 1 AND uc.term = ?
-              AND p.course_id IN (' . match_placeholders($myCourseIds) . ') AND p.user_id <> ?
-        ');
-        $stmt->execute(array_merge([$term], $myCourseIds, [$userId]));
+    if ($myCodes) {
+        $stmt = $pdo->prepare(
+            'SELECT p.user_id, p.course_id FROM course_progress p
+             JOIN user_courses uc ON uc.user_id = p.user_id AND uc.course_id = p.course_id
+             JOIN courses c ON c.id = p.course_id
+             WHERE p.status = \'passing\' AND p.willing_to_help = 1 AND uc.term = ?
+               AND UPPER(TRIM(c.course_code)) IN (' . match_placeholders($myCodes) . ') AND p.user_id <> ?'
+        );
+        $stmt->execute(array_merge([$term], $myCodes, [$userId]));
         foreach ($stmt->fetchAll() as $row) {
             $uid = (int) $row['user_id'];
             $cid = (int) $row['course_id'];
@@ -124,13 +141,14 @@ function compute_matches(PDO $pdo, int $userId): array
 
     // 3. People currently failing a course I can help with.
     $iHelpByUser = [];
-    if ($myHelpIds) {
-        $stmt = $pdo->prepare('
-            SELECT p.user_id, p.course_id FROM course_progress p
-            JOIN user_courses uc ON uc.user_id = p.user_id AND uc.course_id = p.course_id
-            WHERE p.status = \'failing\' AND p.course_id IN (' . match_placeholders($myHelpIds) . ') AND p.user_id <> ? AND uc.term = ?
-        ');
-        $stmt->execute(array_merge($myHelpIds, [$userId, $term]));
+    if ($myHelpCodes) {
+        $stmt = $pdo->prepare(
+            'SELECT p.user_id, p.course_id FROM course_progress p
+             JOIN user_courses uc ON uc.user_id = p.user_id AND uc.course_id = p.course_id
+             JOIN courses c ON c.id = p.course_id
+             WHERE p.status = \'failing\' AND UPPER(TRIM(c.course_code)) IN (' . match_placeholders($myHelpCodes) . ') AND p.user_id <> ? AND uc.term = ?'
+        );
+        $stmt->execute(array_merge($myHelpCodes, [$userId, $term]));
         foreach ($stmt->fetchAll() as $row) {
             $iHelpByUser[(int) $row['user_id']][] = (int) $row['course_id'];
         }
