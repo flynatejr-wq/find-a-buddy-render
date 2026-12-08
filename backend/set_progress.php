@@ -44,5 +44,8 @@ $sql = db_is_postgres()
     : 'INSERT INTO course_progress (user_id, course_id, status) VALUES (?, ?, ?)
        ON DUPLICATE KEY UPDATE status = VALUES(status), updated_at = CURRENT_TIMESTAMP';
 $pdo->prepare($sql)->execute([$userId, $courseId, $status]);
+if (!willing_allowed($status)) {
+    $pdo->prepare('UPDATE course_progress SET willing_to_help = 0 WHERE user_id = ? AND course_id = ?')->execute([$userId, $courseId]);
+}
 
 echo json_encode(['success' => true, 'status' => $status]);

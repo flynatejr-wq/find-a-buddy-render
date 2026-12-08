@@ -97,4 +97,12 @@ function ensure_standing_tables(PDO $pdo): void
     )');
     // Tables made before the opt-in question existed: nobody is available until they say so.
     ensure_column($pdo, 'course_grades', 'available_to_help', 'SMALLINT NOT NULL DEFAULT 0');
+    // Students who are passing a current course can offer to help classmates in it.
+    ensure_column($pdo, 'course_progress', 'willing_to_help', 'SMALLINT NOT NULL DEFAULT 0');
+}
+
+/** Only a student who is passing a course can offer to help others in it. */
+function willing_allowed(?string $progress): bool
+{
+    return $progress === 'passing';
 }

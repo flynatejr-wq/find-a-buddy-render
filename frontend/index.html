@@ -564,6 +564,14 @@
   .wrapup-clear input { margin-top: 0.25rem; width: auto; }
   .wrapup-actions { display: flex; align-items: center; gap: 1.2rem; }
   .wrapup-actions .btn { width: auto; }
+  /* ---- Willing to help ---- */
+  .willing-check { display: flex; gap: 0.5rem; align-items: flex-start; margin-top: 0.5rem; font-size: 0.88rem; color: var(--ink-600); cursor: pointer; }
+  .willing-check input { margin-top: 0.2rem; width: auto; }
+  /* ---- Rowdy the tiger ---- */
+  .tiger-badge { display: inline-flex; align-items: center; justify-content: center; width: 2.6rem; height: 2.6rem; border-radius: 12px; background: #f6dcc0; font-size: 1.5rem; margin-right: 0.3rem; vertical-align: middle; }
+  .rowdy-avatar { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 2rem; width: 2rem; height: 2rem; border-radius: 50%; background: #f6dcc0; font-size: 1.1rem; align-self: flex-end; margin-right: 0.5rem; }
+  .ai-row.rowdy { display: flex; align-items: flex-end; flex-wrap: wrap; }
+  .ai-row.rowdy > .ai-bubble, .ai-row.rowdy > .ai-changes, .ai-row.rowdy > .ai-plan, .ai-row.rowdy > .ai-cards { max-width: calc(100% - 2.5rem); }
 </style>
 </head>
 <body>
@@ -769,7 +777,7 @@
 
     <section class="block">
       <h2>Current courses</h2>
-      <p class="block-note">Tell us how you are doing in each one. If you mark <strong>Failing</strong>, students who already passed that course can offer to help. They only see that you could use help, never a grade.</p>
+      <p class="block-note">Tell us how you are doing in each one. If you are <strong>Passing</strong>, you can offer to help classmates in that course. If you mark <strong>Failing</strong>, classmates who can help will see that you could use help. Nobody ever sees your grade.</p>
       <ul id="course-list" style="list-style:none; margin:0; padding:0;"></ul>
     </section>
 
@@ -908,7 +916,7 @@
     <p class="subhead">Answer requests and message your study buddies.</p>
     <p id="buddies-error" class="form-error" hidden></p>
     <section class="block"><h2>Requests for you</h2><div id="incoming-list"></div></section>
-    <section class="block"><h2>Your buddies</h2><div id="buddies-list"></div></section>
+    <section class="block"><h2>Your buddies</h2><button class="btn secondary" type="button" data-nav="matches" style="width:auto; margin-bottom:0.8rem;">Find more buddies</button><div id="buddies-list"></div></section>
     <section class="block"><h2>Waiting for an answer</h2><div id="sent-list"></div></section>
   </main>
 </section>
@@ -917,7 +925,7 @@
 <section id="view-assistant" class="view">
   <nav class="app-nav" data-current="assistant"></nav>
   <main class="app-main">
-    <h1 class="display"><svg class="icon" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg> Ask Rowdy</h1>
+    <h1 class="display"><span class="tiger-badge" aria-hidden="true">🐯</span> Ask Rowdy</h1>
     <p class="subhead">Your AI study assistant. Ask about your courses, have Rowdy build your study schedule, or find people to study with.</p>
 
     <div id="ai-setup" class="panel-card" hidden>
@@ -1213,6 +1221,8 @@
     blockUser: (userId, action) => apiRequest('block_user.php', { method: 'POST', body: JSON.stringify({ user_id: userId, action }) }),
     reportUser: (payload) => apiRequest('report_user.php', { method: 'POST', body: JSON.stringify(payload) }),
     getBlocked: () => apiRequest('get_blocked.php'),
+    setWilling: (courseId, willing) => apiRequest('set_willing.php', { method: 'POST', body: JSON.stringify({ course_id: courseId, willing }) }),
+    removeBuddy: (userId) => apiRequest('remove_buddy.php', { method: 'POST', body: JSON.stringify({ user_id: userId }) }),
     finishSemester: (payload) => apiRequest('finish_semester.php', { method: 'POST', body: JSON.stringify(payload) }),
     saveGrade: (payload) => apiRequest('save_grade.php', { method: 'POST', body: JSON.stringify(payload) }),
     updateAccount: (payload) => apiRequest('update_account.php', { method: 'POST', body: JSON.stringify(payload) }),
@@ -1480,6 +1490,7 @@
             <button type="button" class="pill-btn${c.progress === 'passing' ? ' on-pass' : ''}" data-progress="passing" data-course="${escapeHtml(String(c.id))}" aria-pressed="${c.progress === 'passing'}">Passing</button>
             <button type="button" class="pill-btn${c.progress === 'failing' ? ' on-fail' : ''}" data-progress="failing" data-course="${escapeHtml(String(c.id))}" aria-pressed="${c.progress === 'failing'}">Failing, I would like help</button>
           </div>
+          ${c.progress === 'passing' ? `<label class="willing-check"><input type="checkbox" data-willing="${escapeHtml(String(c.id))}" ${Number(c.willing_to_help) === 1 ? 'checked' : ''}> Willing to help classmates in this course, even if they are not failing</label>` : ''}
         </div>
         <button class="btn-icon" data-remove="${escapeHtml(String(c.id))}" title="Remove">
           <svg class="icon" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>
@@ -1502,6 +1513,17 @@
       </li>
     `).join('') || '<li class="empty-note">No completed courses yet.</li>';
 
+    courseListEl.querySelectorAll('[data-willing]').forEach(box => {
+      box.addEventListener('change', async () => {
+        try {
+          await api.setWilling(Number(box.dataset.willing), box.checked);
+          toast(box.checked ? 'Thanks, classmates can now find you for help' : 'Help offer turned off');
+        } catch (err) {
+          toast(err.message);
+        }
+        loadCourses();
+      });
+    });
     courseListEl.querySelectorAll('[data-progress]').forEach(btn => {
       btn.addEventListener('click', async () => {
         // Clicking the selected choice clears it.
@@ -1988,7 +2010,7 @@
       }
       matchesList.innerHTML = data.matches.map(m => {
         const courses = m.shared_courses.map(c => `<span class="match-tag course">${escapeHtml(c.course_code)}</span>`).join('');
-        const helps = m.can_help_you.map(c => `<span class="match-tag help">Passed ${escapeHtml(c)}, can help you</span>`).join('');
+        const helps = m.can_help_you.map(c => `<span class="match-tag help">Can help with ${escapeHtml(c)}</span>`).join('');
         const assists = m.you_can_help.map(c => `<span class="match-tag assist">Could use your help in ${escapeHtml(c)}</span>`).join('');
         const slots = m.shared_slots.length ? `<span class="match-tag">${m.shared_slots.length} shared time slot${m.shared_slots.length === 1 ? '' : 's'}</span>` : '';
         const meta = [m.major, m.year].filter(Boolean).map(escapeHtml).join(', ');
@@ -2083,6 +2105,7 @@
           <div class="person-actions">
             <button class="btn" data-chat="${b.user_id}" data-chat-name="${escapeHtml(b.first_name)}">Message${b.unread ? ` <span class="nav-badge">${b.unread}</span>` : ''}</button>
             <button class="btn secondary" data-plan="${b.user_id}">Plan a session</button>
+            <button class="btn secondary" data-remove-buddy="${b.user_id}" data-buddy-name="${escapeHtml(b.first_name)}">Remove buddy</button>
           </div>
         </div>`).join('') || '<p class="empty-note">No buddies yet. Accept a request or send one from Find Buddies.</p>';
 
@@ -2108,6 +2131,19 @@
       } catch (err) {
         buddiesError.textContent = err.message;
         buddiesError.hidden = false;
+      }
+      loadBuddies();
+      return;
+    }
+    const removeBtn = event.target.closest('[data-remove-buddy]');
+    if (removeBtn) {
+      const name = removeBtn.dataset.buddyName;
+      if (!window.confirm(`Remove ${name} as a buddy? You will stop messaging each other until you connect again.`)) return;
+      try {
+        await api.removeBuddy(Number(removeBtn.dataset.removeBuddy));
+        toast(`${name} was removed as a buddy`);
+      } catch (err) {
+        toast(err.message);
       }
       loadBuddies();
       return;
@@ -2620,7 +2656,7 @@
 
   function aiPartnerCard(m) {
     const courses = m.shared_courses.map(c => `<span class="match-tag course">${escapeHtml(c.course_code)}</span>`).join('');
-    const helps = m.can_help_you.map(c => `<span class="match-tag help">Passed ${escapeHtml(c)}, can help you</span>`).join('');
+    const helps = m.can_help_you.map(c => `<span class="match-tag help">Can help with ${escapeHtml(c)}</span>`).join('');
     const assists = m.you_can_help.map(c => `<span class="match-tag assist">Could use your help in ${escapeHtml(c)}</span>`).join('');
     const slots = m.shared_slots.length ? `<span class="match-tag">${m.shared_slots.length} shared time slot${m.shared_slots.length === 1 ? '' : 's'}</span>` : '';
     const meta = [m.major, m.year].filter(Boolean).map(escapeHtml).join(', ');
@@ -2646,7 +2682,7 @@
       ? `<details class="ai-plan" open><summary>Your weekly study plan</summary>${planSummaryHtml(extras.plan)}${planWeekHtml(extras.plan)}<button type="button" class="btn secondary" data-nav="planner" style="width:auto; margin-top:0.4rem;">Open in Planner</button></details>` : '';
     const cards = (extras.recommendations || []).length
       ? `<div class="ai-cards">${extras.recommendations.map(aiPartnerCard).join('')}</div>` : '';
-    return `<div class="ai-row rowdy"><div class="ai-bubble">${renderAiText(reply)}</div>${changes}${plan}${cards}</div>`;
+    return `<div class="ai-row rowdy"><span class="rowdy-avatar" aria-hidden="true">🐯</span><div class="ai-bubble">${renderAiText(reply)}</div>${changes}${plan}${cards}</div>`;
   }
 
   function aiScrollDown() { aiThread.scrollTop = aiThread.scrollHeight; }
@@ -2668,7 +2704,7 @@
       if (!data.configured) return;
       // If the student already sent a message while the history was loading, do not wipe it from the screen.
       if (aiSentSinceLoad || seq !== aiLoadSeq) return;
-      const greeting = aiRowdyHtml("Hi! I'm Rowdy. I can answer questions about your courses, build you a weekly study schedule, and find people to study with. Tell me your classes and times, or just ask.");
+      const greeting = aiRowdyHtml("Hey, I'm Rowdy, the Savannah State tiger. I can help with your courses, build a study schedule that fits around class, or find people in your classes to study with. Tell me what's going on, or just ask.");
       aiThread.innerHTML = greeting + data.messages.map(m => m.sender === 'user'
         ? `<div class="ai-row me"><div class="ai-bubble">${escapeHtml(m.message)}</div></div>`
         : aiRowdyHtml(m.message)).join('');

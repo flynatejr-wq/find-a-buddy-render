@@ -273,6 +273,20 @@ function ai_tool_recommend_partners(PDO $pdo, int $userId, array $input, array &
 
     $effects['cards'] = $matches;
 
+    $note = $matches ? 'The app is showing these people on screen with a request button.' : 'No matches yet. Suggest adding courses or checking back as more students join.';
+    if (!$matches && $filter !== '') {
+        $stmt = $pdo->prepare('
+            SELECT COUNT(DISTINCT uc.user_id) FROM user_courses uc
+            JOIN courses c ON c.id = uc.course_id
+            WHERE UPPER(TRIM(c.course_code)) = ? AND uc.term = ? AND uc.user_id <> ?
+        ');
+        $stmt->execute([$filter, current_term($pdo), $userId]);
+        $others = (int) $stmt->fetchColumn();
+        $note = $others === 0
+            ? "No other students have $filter listed for this semester yet. Check the course code, or check back later."
+            : "$others other student(s) have $filter this semester, but none can be suggested right now. They may already be buddies or blocked.";
+    }
+
     // First name, year and course codes only. Free text from other students is left out.
     return [
         'partners' => array_map(fn($m) => [
@@ -285,7 +299,7 @@ function ai_tool_recommend_partners(PDO $pdo, int $userId, array $input, array &
             'overlapping_free_time_slots' => count($m['shared_slots']),
             'request_already_sent' => $m['request_status'] === 'pending',
         ], $matches),
-        'note' => $matches ? 'The app is showing these people on screen with a request button.' : 'No matches yet. Suggest adding courses or checking back as more students join.',
+        'note' => $note,
     ];
 }
 

@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS course_progress (
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   course_id INT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
   status VARCHAR(10) NOT NULL,
+  willing_to_help SMALLINT NOT NULL DEFAULT 0,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, course_id)
 );

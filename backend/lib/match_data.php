@@ -6,6 +6,7 @@ require_once __DIR__ . '/profile.php';
 require_once __DIR__ . '/grades.php';
 require_once __DIR__ . '/safety.php';
 require_once __DIR__ . '/semester.php';
+require_once __DIR__ . '/courses.php';
 
 /** "?,?,?" for an IN (...) list. */
 function match_placeholders(array $values): string
@@ -45,26 +46,46 @@ function compute_matches(PDO $pdo, int $userId): array
     $stmt->execute([$userId, $term]);
     $myFailingIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 
+    // Current courses where I am passing and said I am willing to help classmates.
+    $stmt = $pdo->prepare("
+        SELECT p.course_id FROM course_progress p
+        JOIN user_courses uc ON uc.user_id = p.user_id AND uc.course_id = p.course_id
+        WHERE p.user_id = ? AND p.status = 'passing' AND p.willing_to_help = 1 AND uc.term = ?
+    ");
+    $stmt->execute([$userId, $term]);
+    $myCurrentHelpIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
     // Courses I passed (C or better) and said I am open to helping with.
     $stmt = $pdo->prepare("SELECT course_id FROM course_grades WHERE user_id = ? AND grade IN ($passedList) AND available_to_help = 1");
     $stmt->execute([$userId]);
-    $myHelpIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+    $myHelpIds = array_values(array_unique(array_merge(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)), $myCurrentHelpIds)));
 
     if (!$myCourseIds && !$myHelpIds) {
         return ['matches' => [], 'has_courses' => false];
     }
 
-    // 1. Classmates.
+    // 1. Classmates: anyone with the same course code this term. Sections are ignored, so
+    // "CSCI 2231K 01" and "CSCI 2231K" count as the same class.
     $sharedByUser = [];
+    $myCodes = [];
     if ($myCourseIds) {
+        $stmt = $pdo->prepare('
+            SELECT DISTINCT UPPER(TRIM(c.course_code)) AS code
+            FROM user_courses uc JOIN courses c ON c.id = uc.course_id
+            WHERE uc.user_id = ? AND uc.term = ?
+        ');
+        $stmt->execute([$userId, $term]);
+        $myCodes = array_values(array_unique(array_map(fn($code) => normalize_course_code((string) $code), $stmt->fetchAll(PDO::FETCH_COLUMN))));
+    }
+    if ($myCodes) {
         $stmt = $pdo->prepare('
             SELECT uc.user_id, c.id AS course_id, c.course_code
             FROM user_courses uc
             JOIN courses c ON c.id = uc.course_id
-            WHERE uc.course_id IN (' . match_placeholders($myCourseIds) . ') AND uc.user_id <> ? AND uc.term = ?
+            WHERE UPPER(TRIM(c.course_code)) IN (' . match_placeholders($myCodes) . ') AND uc.user_id <> ? AND uc.term = ?
             ORDER BY c.course_code
         ');
-        $stmt->execute(array_merge($myCourseIds, [$userId, $term]));
+        $stmt->execute(array_merge($myCodes, [$userId, $term]));
         foreach ($stmt->fetchAll() as $row) {
             $sharedByUser[(int) $row['user_id']][] = ['id' => (int) $row['course_id'], 'course_code' => $row['course_code']];
         }
@@ -80,6 +101,24 @@ function compute_matches(PDO $pdo, int $userId): array
         $stmt->execute(array_merge($myFailingIds, [$userId]));
         foreach ($stmt->fetchAll() as $row) {
             $helpMeByUser[(int) $row['user_id']][] = (int) $row['course_id'];
+        }
+    }
+
+    // 2b. Classmates who are passing a course we share and are willing to help, for everyone in it.
+    if ($myCourseIds) {
+        $stmt = $pdo->prepare('
+            SELECT p.user_id, p.course_id FROM course_progress p
+            JOIN user_courses uc ON uc.user_id = p.user_id AND uc.course_id = p.course_id
+            WHERE p.status = \'passing\' AND p.willing_to_help = 1 AND uc.term = ?
+              AND p.course_id IN (' . match_placeholders($myCourseIds) . ') AND p.user_id <> ?
+        ');
+        $stmt->execute(array_merge([$term], $myCourseIds, [$userId]));
+        foreach ($stmt->fetchAll() as $row) {
+            $uid = (int) $row['user_id'];
+            $cid = (int) $row['course_id'];
+            if (!in_array($cid, $helpMeByUser[$uid] ?? [], true)) {
+                $helpMeByUser[$uid][] = $cid;
+            }
         }
     }
 

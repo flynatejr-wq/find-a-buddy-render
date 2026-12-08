@@ -34,13 +34,16 @@ function find_or_create_course(PDO $pdo, string $code, string $section, string $
 function connection_course_id(PDO $pdo, int $a, int $b): ?int
 {
     $term = current_term($pdo);
+    // Same course code counts, whatever the section.
     $stmt = $pdo->prepare('
         SELECT x.course_id FROM user_courses x
-        JOIN user_courses y ON y.course_id = x.course_id AND y.term = x.term
-        WHERE x.user_id = ? AND y.user_id = ? AND x.term = ?
+        JOIN courses cx ON cx.id = x.course_id
+        JOIN user_courses y ON y.term = x.term AND y.user_id = ?
+        JOIN courses cy ON cy.id = y.course_id AND UPPER(TRIM(cy.course_code)) = UPPER(TRIM(cx.course_code))
+        WHERE x.user_id = ? AND x.term = ?
         ORDER BY x.course_id LIMIT 1
     ');
-    $stmt->execute([$a, $b, $term]);
+    $stmt->execute([$b, $a, $term]);
     if ($id = $stmt->fetchColumn()) {
         return (int) $id;
     }

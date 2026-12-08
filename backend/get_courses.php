@@ -23,7 +23,7 @@ $term = current_term($pdo);
 // Courses I am taking now, with how I am doing in each. Courses from an older term are included,
 // flagged by their term, so the student can finish them.
 $stmt = $pdo->prepare('
-    SELECT c.id, c.course_code, c.section, c.course_name, p.status AS progress, uc.term
+    SELECT c.id, c.course_code, c.section, c.course_name, p.status AS progress, p.willing_to_help, uc.term
     FROM user_courses uc
     JOIN courses c ON c.id = uc.course_id
     LEFT JOIN course_progress p ON p.user_id = uc.user_id AND p.course_id = uc.course_id
