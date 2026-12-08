@@ -44,7 +44,7 @@ if ($key === '') {
 
 if (isset($_GET['logout'])) {
     unset($_SESSION['is_admin']);
-    header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?'));
+    header('Location: admin_view.php');
     exit;
 }
 
@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (hash_equals($key, (string) ($_POST['key'] ?? ''))) {
         session_regenerate_id(true);
         $_SESSION['is_admin'] = true;
-        header('Location: ' . strtok($_SERVER['REQUEST_URI'], '?'));
+        header('Location: admin_view.php');
         exit;
     }
     sleep(1); // slow down guessing
