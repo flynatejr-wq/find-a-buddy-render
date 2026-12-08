@@ -572,6 +572,7 @@
   .rowdy-avatar { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 2rem; width: 2rem; height: 2rem; border-radius: 50%; background: #f6dcc0; font-size: 1.1rem; align-self: flex-end; margin-right: 0.5rem; }
   .ai-row.rowdy { display: flex; align-items: flex-end; flex-wrap: wrap; }
   .ai-row.rowdy > .ai-bubble, .ai-row.rowdy > .ai-changes, .ai-row.rowdy > .ai-plan, .ai-row.rowdy > .ai-cards { max-width: calc(100% - 2.5rem); }
+  .admin-link { font-size: 0.85rem; opacity: 0.75; }
 </style>
 </head>
 <body>
@@ -666,6 +667,7 @@
   <nav class="public-nav">
     <button class="wordmark" data-nav="home">FIND A <span>BUDDY</span></button>
     <button class="link-btn" data-nav="register">Need an account?</button>
+    <a class="link-btn admin-link" href="../backend/admin_view.php">Admin</a>
   </nav>
   <div class="auth-wrap">
     <div class="auth-card">
@@ -696,6 +698,7 @@
   <nav class="public-nav">
     <button class="wordmark" data-nav="home">FIND A <span>BUDDY</span></button>
     <button class="link-btn" data-nav="login">Already have an account?</button>
+    <a class="link-btn admin-link" href="../backend/admin_view.php">Admin</a>
   </nav>
   <div class="auth-wrap">
     <div class="auth-card">
